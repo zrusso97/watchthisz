@@ -1,59 +1,112 @@
-import { RatingEntry, PendingMovie } from "@/types";
+import { createClient } from '@/lib/supabase/client'
+import type { RatingEntry, PendingMovie } from '@/types'
 
-const RATINGS_KEY = "watchthisz_ratings";
-const PENDING_KEY = "watchthisz_pending_movie";
+// ---------------------------------------------------------------------------
+// Rating helpers — backed by Supabase
+// ---------------------------------------------------------------------------
 
-export function getRatings(): RatingEntry[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(RATINGS_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as RatingEntry[];
-  } catch {
-    return [];
+export async function saveRating(entry: RatingEntry): Promise<void> {
+  const supabase = createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('Not authenticated')
+
+  const { error } = await supabase
+    .from('ratings')
+    .upsert(
+      {
+        user_id: user.id,
+        movie_id: entry.movieId,
+        title: entry.title,
+        year: entry.year,
+        poster_path: entry.posterPath,
+        slider_scores: entry.sliderScores,
+        gut_score: entry.gutScore,
+        weighted_score: entry.weightedScore,
+        final_score: entry.finalScore,
+        rated_at: entry.ratedAt,
+      },
+      { onConflict: 'user_id,movie_id' }
+    )
+
+  if (error) throw error
+}
+
+export async function getRatings(): Promise<RatingEntry[]> {
+  const supabase = createClient()
+  const { data, error } = await supabase
+    .from('ratings')
+    .select('*')
+    .order('rated_at', { ascending: false })
+
+  if (error) throw error
+  return (data || []).map(rowToEntry)
+}
+
+export async function getRatingById(movieId: number): Promise<RatingEntry | null> {
+  const supabase = createClient()
+  const { data, error } = await supabase
+    .from('ratings')
+    .select('*')
+    .eq('movie_id', movieId)
+    .maybeSingle()
+
+  if (error || !data) return null
+  return rowToEntry(data)
+}
+
+export async function deleteRating(movieId: number): Promise<void> {
+  const supabase = createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('Not authenticated')
+
+  const { error } = await supabase
+    .from('ratings')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('movie_id', movieId)
+
+  if (error) throw error
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function rowToEntry(row: any): RatingEntry {
+  return {
+    id: row.id,
+    movieId: row.movie_id,
+    title: row.title,
+    year: row.year,
+    posterPath: row.poster_path,
+    sliderScores: row.slider_scores,
+    gutScore: row.gut_score,
+    weightedScore: Number(row.weighted_score),
+    finalScore: Number(row.final_score),
+    ratedAt: row.rated_at,
   }
 }
 
-export function saveRating(entry: RatingEntry): void {
-  if (typeof window === "undefined") return;
-  const ratings = getRatings();
-  const existingIndex = ratings.findIndex((r) => r.movieId === entry.movieId);
-  if (existingIndex >= 0) {
-    ratings[existingIndex] = entry;
-  } else {
-    ratings.unshift(entry);
-  }
-  localStorage.setItem(RATINGS_KEY, JSON.stringify(ratings));
-}
+// ---------------------------------------------------------------------------
+// Pending movie helpers — kept in localStorage (temporary in-flow state only)
+// ---------------------------------------------------------------------------
 
-export function getRatingById(movieId: number): RatingEntry | null {
-  const ratings = getRatings();
-  return ratings.find((r) => r.movieId === movieId) ?? null;
-}
-
-export function deleteRating(movieId: number): void {
-  if (typeof window === "undefined") return;
-  const ratings = getRatings().filter((r) => r.movieId !== movieId);
-  localStorage.setItem(RATINGS_KEY, JSON.stringify(ratings));
-}
+const PENDING_KEY = 'watchthisz_pending_movie'
 
 export function setPendingMovie(movie: PendingMovie): void {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(PENDING_KEY, JSON.stringify(movie));
+  if (typeof window === 'undefined') return
+  localStorage.setItem(PENDING_KEY, JSON.stringify(movie))
 }
 
 export function getPendingMovie(): PendingMovie | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === 'undefined') return null
   try {
-    const raw = localStorage.getItem(PENDING_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as PendingMovie;
+    const raw = localStorage.getItem(PENDING_KEY)
+    if (!raw) return null
+    return JSON.parse(raw) as PendingMovie
   } catch {
-    return null;
+    return null
   }
 }
 
 export function clearPendingMovie(): void {
-  if (typeof window === "undefined") return;
-  localStorage.removeItem(PENDING_KEY);
+  if (typeof window === 'undefined') return
+  localStorage.removeItem(PENDING_KEY)
 }

@@ -23,55 +23,67 @@ export default function ResultsPage() {
 
   const [entry, setEntry] = useState<RatingEntry | null>(null);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [alreadySaved, setAlreadySaved] = useState(false);
 
   useEffect(() => {
-    // Check if already in library
-    const existing = getRatingById(movieId);
-    if (existing) {
-      setEntry(existing);
-      setSaved(true);
-      setAlreadySaved(true);
-      return;
+    async function init() {
+      // Check if already in library
+      const existing = await getRatingById(movieId);
+      if (existing) {
+        setEntry(existing);
+        setSaved(true);
+        setAlreadySaved(true);
+        return;
+      }
+
+      // Get from session storage (set by rating page)
+      const stateRaw = sessionStorage.getItem(`watchthisz_rating_state_${movieId}`);
+      if (!stateRaw) {
+        router.replace("/");
+        return;
+      }
+
+      const state: RatingState = JSON.parse(stateRaw);
+      const pending = getPendingMovie();
+      if (!pending) {
+        router.replace("/");
+        return;
+      }
+
+      const weightedScore = calculateWeightedScore(state.sliderScores);
+      const finalScore = calculateFinalScore(weightedScore, state.gutScore);
+
+      const newEntry: RatingEntry = {
+        movieId,
+        title: pending.title,
+        year: pending.year,
+        posterPath: pending.posterPath,
+        sliderScores: state.sliderScores,
+        gutScore: state.gutScore,
+        weightedScore: Math.round(weightedScore),
+        finalScore,
+        ratedAt: new Date().toISOString(),
+      };
+
+      setEntry(newEntry);
     }
 
-    // Get from session storage (set by rating page)
-    const stateRaw = sessionStorage.getItem(`watchthisz_rating_state_${movieId}`);
-    if (!stateRaw) {
-      router.replace("/");
-      return;
-    }
-
-    const state: RatingState = JSON.parse(stateRaw);
-    const pending = getPendingMovie();
-    if (!pending) {
-      router.replace("/");
-      return;
-    }
-
-    const weightedScore = calculateWeightedScore(state.sliderScores);
-    const finalScore = calculateFinalScore(weightedScore, state.gutScore);
-
-    const newEntry: RatingEntry = {
-      movieId,
-      title: pending.title,
-      year: pending.year,
-      posterPath: pending.posterPath,
-      sliderScores: state.sliderScores,
-      gutScore: state.gutScore,
-      weightedScore: Math.round(weightedScore),
-      finalScore,
-      ratedAt: new Date().toISOString(),
-    };
-
-    setEntry(newEntry);
+    init();
   }, [movieId, router]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!entry) return;
-    saveRating(entry);
-    clearPendingMovie();
-    setSaved(true);
+    setSaving(true);
+    try {
+      await saveRating(entry);
+      clearPendingMovie();
+      setSaved(true);
+    } catch (err) {
+      console.error("Failed to save rating:", err);
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (!entry) {
@@ -164,9 +176,10 @@ export default function ResultsPage() {
             ) : (
               <button
                 onClick={handleSave}
-                className="px-8 py-3 rounded-xl bg-[#8b5cf6] hover:bg-[#7c3aed] text-white font-semibold transition-all duration-200 shadow-lg shadow-[#8b5cf6]/25 hover:shadow-[#8b5cf6]/40"
+                disabled={saving}
+                className="px-8 py-3 rounded-xl bg-[#8b5cf6] hover:bg-[#7c3aed] text-white font-semibold transition-all duration-200 shadow-lg shadow-[#8b5cf6]/25 hover:shadow-[#8b5cf6]/40 disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Save to Library
+                {saving ? "Saving..." : "Save to Library"}
               </button>
             )}
           </div>
@@ -207,7 +220,7 @@ export default function ResultsPage() {
                 {item.value}
               </span>
               <span className="w-16 text-xs text-zinc-600 text-right flex-shrink-0">
-                ×{item.weight}% = {item.contribution.toFixed(1)}
+                &times;{item.weight}% = {item.contribution.toFixed(1)}
               </span>
             </motion.div>
           ))}

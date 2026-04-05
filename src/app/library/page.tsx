@@ -15,8 +15,15 @@ export default function LibraryPage() {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setRatings(getRatings());
-    setMounted(true);
+    getRatings()
+      .then((data) => {
+        setRatings(data);
+        setMounted(true);
+      })
+      .catch(() => {
+        setRatings([]);
+        setMounted(true);
+      });
   }, []);
 
   const sorted = [...ratings].sort((a, b) => {

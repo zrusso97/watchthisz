@@ -18,8 +18,10 @@ export default function HomePage() {
   const [apiKeyMissing, setApiKeyMissing] = useState(false);
 
   useEffect(() => {
-    setRecentRatings(getRatings().slice(0, 6));
     setApiKeyMissing(!hasApiKey());
+    getRatings()
+      .then((ratings) => setRecentRatings(ratings.slice(0, 6)))
+      .catch(() => setRecentRatings([]));
   }, []);
 
   const hasResults = results.length > 0 || loading;
@@ -93,7 +95,7 @@ export default function HomePage() {
               href="/library"
               className="text-[#8b5cf6] text-sm font-medium hover:text-purple-400 transition-colors"
             >
-              View all →
+              View all &rarr;
             </a>
           </div>
           <div className="flex flex-col gap-3">

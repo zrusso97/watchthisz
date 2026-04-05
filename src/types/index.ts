@@ -26,6 +26,7 @@ export interface SliderScores {
 }
 
 export interface RatingEntry {
+  id?: string;
   movieId: number;
   title: string;
   year: string;
